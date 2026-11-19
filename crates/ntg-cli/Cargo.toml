@@ -1,0 +1,23 @@
+[package]
+name = "ntg-cli"
+description = "Command-line renderer for News Ticker Generator"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "ntg"
+path = "src/main.rs"
+
+[dependencies]
+ntg-core.workspace = true
+ntg-render = { path = "../ntg-render" }
+ntg-fonts = { path = "../ntg-fonts" }
+ntg-export = { path = "../ntg-export" }
+clap.workspace = true
+anyhow.workspace = true
+env_logger.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

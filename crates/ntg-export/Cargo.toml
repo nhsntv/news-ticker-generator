@@ -1,0 +1,18 @@
+[package]
+name = "ntg-export"
+description = "Video and image-sequence export for News Ticker Generator"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+ntg-core.workspace = true
+ntg-render = { path = "../ntg-render" }
+ntg-fonts = { path = "../ntg-fonts", default-features = false }
+png.workspace = true
+thiserror.workspace = true
+log.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

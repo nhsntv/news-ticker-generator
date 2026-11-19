@@ -107,6 +107,20 @@ impl FontLibrary {
         lib
     }
 
+    /// A copy for another thread. Font files are shared (memory-mapped), so
+    /// this is cheap compared with scanning the system again.
+    pub fn fork(&self) -> Self {
+        let db = self.fs.db().clone();
+        let fs = FontSystem::new_with_locale_and_db("en-US".into(), db);
+        Self {
+            fs,
+            swash: SwashCache::new(),
+            cache_dir: self.cache_dir.clone(),
+            families: self.families.clone(),
+            generation: self.generation,
+        }
+    }
+
     /// Only the bundled fonts: identical output on every machine (used by tests).
     pub fn bundled_only() -> Self {
         Self::new(Options { system: false, cache_dir: None })
