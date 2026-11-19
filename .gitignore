@@ -8,3 +8,5 @@
 .DS_Store
 /tests/output
 fuzz/Cargo.lock
+/dist
+/build

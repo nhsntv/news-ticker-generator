@@ -114,7 +114,7 @@ corrupt files), UI spam via egui_kittest, criterion benchmarks.
 ## CI / releases
 
 - `ci.yml`: fmt, clippy, tests on Ubuntu, Windows, macOS.
-- `release.yml` on `v*` tags: macOS universal `.app` in `.dmg`, Windows x64
+- `release.yml` on `v*` tags: macOS `.app` in `.dmg` (Apple Silicon and Intel), Windows x64
   installer + portable zip, bundled LGPL ffmpeg, signed updater manifest,
   checksums, GitHub Release. Code signing / notarization activate when the
   secrets exist; otherwise builds are unsigned (see README).

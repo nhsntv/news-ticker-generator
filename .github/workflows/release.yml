@@ -1,0 +1,191 @@
+name: Release
+
+# Push a tag like v0.1.0 to build installers and publish a GitHub Release.
+# Run manually (Actions › Release › Run workflow) to build installers as
+# workflow artifacts without publishing anything.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+  # Public half of the update-signing key (a repository variable, not secret).
+  NTG_UPDATER_PUBKEY: ${{ vars.NTG_UPDATER_PUBKEY }}
+
+jobs:
+  check-version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        name: Tag matches crate version
+        run: |
+          crate=$(grep -m1 '^version = ' Cargo.toml | cut -d'"' -f2)
+          echo "version=$crate" >> "$GITHUB_OUTPUT"
+          if [ "${GITHUB_REF_TYPE}" = "tag" ] && [ "${GITHUB_REF_NAME#v}" != "$crate" ]; then
+            echo "::error::Tag ${GITHUB_REF_NAME} doesn't match Cargo.toml version $crate"; exit 1
+          fi
+          grep -q "version = \"$crate\"" crates/ntg-app/Cargo.toml || { echo "::error::Packager version in crates/ntg-app/Cargo.toml must be $crate"; exit 1; }
+
+  macos:
+    needs: check-version
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-14
+            arch: aarch64
+          - runner: macos-15-intel
+            arch: x86_64
+    runs-on: ${{ matrix.runner }}
+    env:
+      VERSION: ${{ needs.check-version.outputs.version }}
+      CARGO_PACKAGER_SIGN_PRIVATE_KEY: ${{ secrets.CARGO_PACKAGER_SIGN_PRIVATE_KEY }}
+      CARGO_PACKAGER_SIGN_PRIVATE_KEY_PASSWORD: ${{ secrets.CARGO_PACKAGER_SIGN_PRIVATE_KEY_PASSWORD }}
+      APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+      APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+      APPLE_ID: ${{ secrets.APPLE_ID }}
+      APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: release-${{ matrix.arch }}
+      - name: Tools
+        run: brew install nasm pkg-config
+      - name: Cache ffmpeg
+        id: ffcache
+        uses: actions/cache@v4
+        with:
+          path: dist/ffmpeg
+          key: ffmpeg-macos-${{ matrix.arch }}-${{ hashFiles('scripts/build-ffmpeg.sh') }}
+      - name: Build LGPL ffmpeg
+        if: steps.ffcache.outputs.cache-hit != 'true'
+        run: scripts/build-ffmpeg.sh dist/ffmpeg
+      - name: Build
+        run: cargo build --release --locked -p ntg-app -p ntg-cli
+      - name: Signing identity
+        run: |
+          # Developer ID when configured, otherwise ad-hoc ("-") so the bundle is valid.
+          ID="${{ secrets.APPLE_SIGNING_IDENTITY }}"
+          [ -z "$ID" ] && ID="-"
+          python3 - "$ID" <<'PY'
+          import sys, pathlib
+          p = pathlib.Path("crates/ntg-app/Cargo.toml"); s = p.read_text()
+          s = s.replace('[package.metadata.packager.macos]\n', f'[package.metadata.packager.macos]\nsigning-identity = "{sys.argv[1]}"\n', 1)
+          p.write_text(s)
+          PY
+      - name: Install cargo-packager
+        run: cargo install cargo-packager --version 0.11.8 --locked
+      - name: Package
+        working-directory: crates/ntg-app
+        run: cargo packager --release --formats app,dmg
+      - name: Collect
+        run: |
+          mkdir -p out
+          cd target/release
+          A=NewsTickerGenerator_${VERSION}_macos_${{ matrix.arch }}
+          cp "$(ls *.dmg | head -1)" "../../out/$A.dmg"
+          if ls *.app.tar.gz >/dev/null 2>&1; then
+            cp "$(ls *.app.tar.gz | head -1)" "../../out/$A.app.tar.gz"
+            cp "$(ls *.app.tar.gz.sig | head -1)" "../../out/$A.app.tar.gz.sig"
+          fi
+          tar czf "../../out/ntg-cli_${VERSION}_macos_${{ matrix.arch }}.tar.gz" ntg -C ../../dist/ffmpeg .
+          ls -la ../../out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-${{ matrix.arch }}
+          path: out/*
+
+  windows:
+    needs: check-version
+    runs-on: windows-latest
+    env:
+      VERSION: ${{ needs.check-version.outputs.version }}
+      CARGO_PACKAGER_SIGN_PRIVATE_KEY: ${{ secrets.CARGO_PACKAGER_SIGN_PRIVATE_KEY }}
+      CARGO_PACKAGER_SIGN_PRIVATE_KEY_PASSWORD: ${{ secrets.CARGO_PACKAGER_SIGN_PRIVATE_KEY_PASSWORD }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: release-windows
+      - name: LGPL ffmpeg
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Newest release-branch LGPL build (e.g. ffmpeg-n7.1-latest-win64-lgpl-7.1.zip).
+          URL=$(gh api repos/BtbN/FFmpeg-Builds/releases/latest \
+            --jq '.assets[] | select(.name | test("^ffmpeg-n[0-9.]+-latest-win64-lgpl-[0-9.]+\\.zip$")) | .browser_download_url' | sort -V | tail -1)
+          echo "Using $URL"
+          curl -fsSL -o ff.zip "$URL"
+          7z x -y ff.zip > /dev/null
+          mkdir -p dist/ffmpeg
+          cp ffmpeg-n*/bin/ffmpeg.exe dist/ffmpeg/
+          cp ffmpeg-n*/LICENSE.txt dist/ffmpeg/FFMPEG-LICENSE.txt
+          dist/ffmpeg/ffmpeg.exe -hide_banner -encoders | grep -E "prores_ks|qtrle|libvpx-vp9|h264_mf"
+      - name: Build
+        run: cargo build --release --locked -p ntg-app -p ntg-cli
+      - name: Install cargo-packager
+        run: cargo install cargo-packager --version 0.11.8 --locked
+      - name: Package (installer)
+        working-directory: crates/ntg-app
+        run: cargo packager --release --formats nsis
+      - name: Package (MSI)
+        working-directory: crates/ntg-app
+        continue-on-error: true
+        run: cargo packager --release --formats wix
+      - name: Collect
+        run: |
+          mkdir -p out portable
+          A=NewsTickerGenerator_${VERSION}_windows_x64
+          cd target/release
+          SETUP=$(ls *-setup.exe | head -1)
+          cp "$SETUP" "../../out/${A}_setup.exe"
+          if [ -f "$SETUP.sig" ]; then cp "$SETUP.sig" "../../out/${A}_setup.exe.sig"; fi
+          MSI=$(ls *.msi 2>/dev/null | head -1 || true)
+          if [ -n "$MSI" ]; then cp "$MSI" "../../out/${A}.msi"; fi
+          cp news-ticker-generator.exe ntg.exe ../../portable/
+          cp ../../dist/ffmpeg/* ../../THIRD_PARTY.md ../../LICENSE-MIT ../../LICENSE-APACHE ../../portable/
+          cd ../../portable && 7z a "../out/${A}_portable.zip" . > /dev/null
+          ls -la ../out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-x64
+          path: out/*
+
+  publish:
+    if: github.ref_type == 'tag'
+    needs: [check-version, macos, windows]
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ needs.check-version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: assets
+          merge-multiple: true
+      - name: Notes, update manifest and checksums
+        run: |
+          python3 scripts/release-notes.py "$VERSION" > notes.md
+          python3 scripts/make-update-manifest.py "$VERSION" assets \
+            "https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}" notes.md assets/latest.json
+          cd assets && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
+      - uses: softprops/action-gh-release@v2
+        with:
+          name: News Ticker Generator ${{ env.VERSION }}
+          body_path: notes.md
+          files: assets/*
+          fail_on_unmatched_files: true

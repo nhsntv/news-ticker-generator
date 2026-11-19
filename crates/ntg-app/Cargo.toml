@@ -13,6 +13,50 @@ path = "src/main.rs"
 [lib]
 path = "src/lib.rs"
 
+# cargo-packager configuration (https://github.com/crabnebula-dev/cargo-packager).
+# The release workflow fills in signing identities when the matching secrets exist.
+[package.metadata.packager]
+product-name = "News Ticker Generator"
+identifier = "io.github.nhsntv.newstickergenerator"
+version = "0.1.0"
+description = "Broadcast ticker graphics with alpha export"
+homepage = "https://github.com/nhsntv/news-ticker-generator"
+authors = ["kyan0s-git"]
+publisher = "News Ticker Generator"
+license-file = "../../LICENSE-MIT"
+copyright = "Copyright (c) 2026 kyan0s-git and contributors"
+category = "Video"
+out-dir = "../../target/release"
+formats = ["app", "dmg", "nsis", "wix"]
+icons = ["icons/icon-32.png", "icons/icon-128.png", "icons/icon-256.png", "icons/icon-512.png", "icons/icon-1024.png", "icons/icon.icns", "icons/icon.ico"]
+resources = [
+  { src = "../../dist/ffmpeg/*", target = "." },
+  { src = "../../THIRD_PARTY.md", target = "THIRD_PARTY.md" },
+]
+
+[[package.metadata.packager.binaries]]
+path = "news-ticker-generator"
+main = true
+
+[[package.metadata.packager.binaries]]
+path = "ntg"
+
+[[package.metadata.packager.file-associations]]
+extensions = ["ntproj"]
+name = "Ticker project"
+description = "News Ticker Generator project"
+role = "editor"
+
+[package.metadata.packager.macos]
+minimum-system-version = "11.0"
+
+[package.metadata.packager.nsis]
+installer-mode = "currentUser"
+installer-icon = "icons/icon.ico"
+
+[package.metadata.packager.windows]
+allow-downgrades = false
+
 [dependencies]
 ntg-core.workspace = true
 ntg-render = { path = "../ntg-render" }

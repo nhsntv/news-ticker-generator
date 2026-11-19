@@ -191,4 +191,21 @@ mod tests {
         assert!(parse_manifest("not json").is_none());
         assert!(parse_manifest(r#"{"version":"banana"}"#).is_none());
     }
+
+    /// The manifest written by scripts/make-update-manifest.py must be what the
+    /// updater library expects.
+    #[test]
+    fn release_manifest_matches_updater_format() {
+        let j = r#"{"version":"0.1.0","notes":"x","pub_date":"2026-11-19T21:57:03Z","platforms":{
+            "macos-aarch64":{"url":"https://example.com/a.app.tar.gz","signature":"c2ln","format":"app"},
+            "windows-x86_64":{"url":"https://example.com/s.exe","signature":"c2ln","format":"nsis"}}}"#;
+        let r: cargo_packager_updater::RemoteRelease = serde_json::from_str(j).expect("valid manifest");
+        assert_eq!(r.version, semver::Version::new(0, 1, 0));
+        assert_eq!(r.download_url("macos-aarch64").unwrap().as_str(), "https://example.com/a.app.tar.gz");
+        assert!(matches!(r.format("windows-x86_64").unwrap(), cargo_packager_updater::UpdateFormat::Nsis));
+        assert!(r.download_url("linux-x86_64").is_err());
+        // Unsigned releases publish an empty platform list; that must still parse.
+        let empty = r#"{"version":"0.1.0","notes":"","pub_date":"2026-11-19T21:57:03Z","platforms":{}}"#;
+        assert!(serde_json::from_str::<cargo_packager_updater::RemoteRelease>(empty).is_ok());
+    }
 }

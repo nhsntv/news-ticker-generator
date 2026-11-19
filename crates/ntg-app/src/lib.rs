@@ -68,7 +68,8 @@ pub fn run(open: Option<std::path::PathBuf>) -> eframe::Result {
             .with_title(APP_NAME)
             .with_inner_size([1600.0, 960.0])
             .with_min_inner_size([1100.0, 700.0])
-            .with_app_id("news-ticker-generator"),
+            .with_app_id("news-ticker-generator")
+            .with_icon(eframe::icon_data::from_png_bytes(include_bytes!("../icons/icon-256.png")).unwrap_or_default()),
         ..Default::default()
     };
     eframe::run_native(
