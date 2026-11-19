@@ -1,0 +1,23 @@
+[package]
+name = "ntg-render"
+description = "Frame renderer for News Ticker Generator"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+ntg-core.workspace = true
+ntg-fonts = { path = "../ntg-fonts", default-features = false }
+resvg.workspace = true
+image.workspace = true
+log.workspace = true
+base64 = "0.22"
+
+[dev-dependencies]
+criterion.workspace = true
+png.workspace = true
+
+[[bench]]
+name = "render"
+harness = false

@@ -1,0 +1,21 @@
+[package]
+name = "ntg-fonts"
+description = "Font discovery, bundled fonts and Google Fonts download cache"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[features]
+default = ["download"]
+download = ["dep:ureq"]
+
+[dependencies]
+cosmic-text.workspace = true
+log.workspace = true
+thiserror.workspace = true
+ureq = { workspace = true, optional = true }
+dirs.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
