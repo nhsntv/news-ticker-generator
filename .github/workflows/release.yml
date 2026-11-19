@@ -46,13 +46,6 @@ jobs:
     runs-on: ${{ matrix.runner }}
     env:
       VERSION: ${{ needs.check-version.outputs.version }}
-      CARGO_PACKAGER_SIGN_PRIVATE_KEY: ${{ secrets.CARGO_PACKAGER_SIGN_PRIVATE_KEY }}
-      CARGO_PACKAGER_SIGN_PRIVATE_KEY_PASSWORD: ${{ secrets.CARGO_PACKAGER_SIGN_PRIVATE_KEY_PASSWORD }}
-      APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
-      APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
-      APPLE_ID: ${{ secrets.APPLE_ID }}
-      APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
-      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
     steps:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@1.97.0
@@ -63,7 +56,7 @@ jobs:
         run: brew install nasm pkg-config
       - name: Cache ffmpeg
         id: ffcache
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: dist/ffmpeg
           key: ffmpeg-macos-${{ matrix.arch }}-${{ hashFiles('scripts/build-ffmpeg.sh') }}
@@ -83,6 +76,24 @@ jobs:
           s = s.replace('[package.metadata.packager.macos]\n', f'[package.metadata.packager.macos]\nsigning-identity = "{sys.argv[1]}"\n', 1)
           p.write_text(s)
           PY
+      - name: Signing secrets
+        # The packager treats a variable that is set but empty as "sign", so
+        # only export secrets that actually have a value.
+        env:
+          CARGO_PACKAGER_SIGN_PRIVATE_KEY: ${{ secrets.CARGO_PACKAGER_SIGN_PRIVATE_KEY }}
+          CARGO_PACKAGER_SIGN_PRIVATE_KEY_PASSWORD: ${{ secrets.CARGO_PACKAGER_SIGN_PRIVATE_KEY_PASSWORD }}
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          for v in CARGO_PACKAGER_SIGN_PRIVATE_KEY CARGO_PACKAGER_SIGN_PRIVATE_KEY_PASSWORD APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do
+            val="${!v}"
+            if [ -n "$val" ]; then
+              { echo "$v<<NTG_EOF"; echo "$val"; echo "NTG_EOF"; } >> "$GITHUB_ENV"
+            fi
+          done
       - name: Install cargo-packager
         run: cargo install cargo-packager --version 0.11.8 --locked
       - name: Package
@@ -110,8 +121,6 @@ jobs:
     runs-on: windows-latest
     env:
       VERSION: ${{ needs.check-version.outputs.version }}
-      CARGO_PACKAGER_SIGN_PRIVATE_KEY: ${{ secrets.CARGO_PACKAGER_SIGN_PRIVATE_KEY }}
-      CARGO_PACKAGER_SIGN_PRIVATE_KEY_PASSWORD: ${{ secrets.CARGO_PACKAGER_SIGN_PRIVATE_KEY_PASSWORD }}
     defaults:
       run:
         shell: bash
@@ -137,6 +146,19 @@ jobs:
           dist/ffmpeg/ffmpeg.exe -hide_banner -encoders | grep -E "prores_ks|qtrle|libvpx-vp9|h264_mf"
       - name: Build
         run: cargo build --release --locked -p ntg-app -p ntg-cli
+      - name: Signing secrets
+        # The packager treats a variable that is set but empty as "sign", so
+        # only export secrets that actually have a value.
+        env:
+          CARGO_PACKAGER_SIGN_PRIVATE_KEY: ${{ secrets.CARGO_PACKAGER_SIGN_PRIVATE_KEY }}
+          CARGO_PACKAGER_SIGN_PRIVATE_KEY_PASSWORD: ${{ secrets.CARGO_PACKAGER_SIGN_PRIVATE_KEY_PASSWORD }}
+        run: |
+          for v in CARGO_PACKAGER_SIGN_PRIVATE_KEY CARGO_PACKAGER_SIGN_PRIVATE_KEY_PASSWORD; do
+            val="${!v}"
+            if [ -n "$val" ]; then
+              { echo "$v<<NTG_EOF"; echo "$val"; echo "NTG_EOF"; } >> "$GITHUB_ENV"
+            fi
+          done
       - name: Install cargo-packager
         run: cargo install cargo-packager --version 0.11.8 --locked
       - name: Package (installer)
