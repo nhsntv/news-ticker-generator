@@ -1,0 +1,5 @@
+# Pinned so CI, releases and local builds agree (new clippy lints arrive with
+# every Rust release). Bump deliberately.
+[toolchain]
+channel = "1.97.0"
+components = ["rustfmt", "clippy"]

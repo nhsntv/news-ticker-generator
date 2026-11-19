@@ -22,7 +22,7 @@ jobs:
     outputs:
       version: ${{ steps.v.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - id: v
         name: Tag matches crate version
         run: |
@@ -54,8 +54,8 @@ jobs:
       APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
       APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@1.97.0
       - uses: Swatinem/rust-cache@v2
         with:
           key: release-${{ matrix.arch }}
@@ -100,7 +100,7 @@ jobs:
           fi
           tar czf "../../out/ntg-cli_${VERSION}_macos_${{ matrix.arch }}.tar.gz" ntg -C ../../dist/ffmpeg .
           ls -la ../../out
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: macos-${{ matrix.arch }}
           path: out/*
@@ -116,8 +116,8 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@1.97.0
       - uses: Swatinem/rust-cache@v2
         with:
           key: release-windows
@@ -160,7 +160,7 @@ jobs:
           cp ../../dist/ffmpeg/* ../../THIRD_PARTY.md ../../LICENSE-MIT ../../LICENSE-APACHE ../../portable/
           cd ../../portable && 7z a "../out/${A}_portable.zip" . > /dev/null
           ls -la ../out
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: windows-x64
           path: out/*
@@ -172,8 +172,8 @@ jobs:
     env:
       VERSION: ${{ needs.check-version.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
         with:
           path: assets
           merge-multiple: true
